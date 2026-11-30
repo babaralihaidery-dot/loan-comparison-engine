@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Loan and Installment Comparison Engine</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1b2030;--mu:#667085;--bd:#e2e5ee;--a:#2563eb;--b:#d97706;--c:#059669;--ok:#059669;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f131c;--card:#181d29;--tx:#eef1f8;--mu:#97a0b5;--bd:#2a3142;--a:#60a5fa;--b:#fbbf24;--c:#34d399;--ok:#34d399;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f131c;--card:#181d29;--tx:#eef1f8;--mu:#97a0b5;--bd:#2a3142;--a:#60a5fa;--b:#fbbf24;--c:#34d399;--ok:#34d399;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:8px 0 2px}h2{font-size:1.1rem;margin:0 0 10px}
+p.s{color:var(--mu);margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:1rem}
+label{display:block;font-size:.8rem;color:var(--mu);margin-top:8px}
+input,select{width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sc{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem;white-space:nowrap}
+th,td{padding:7px 9px;text-align:right;border-bottom:1px solid var(--bd)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mu);font-weight:600}
+.best{color:var(--ok);font-weight:700}
+.tag{display:inline-block;background:var(--ok);color:#fff;border-radius:99px;padding:1px 9px;font-size:.75rem;margin-left:6px}
+.box{max-height:320px;overflow:auto}
+.f{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:.85rem;overflow-x:auto;white-space:nowrap}
+svg{width:100%;height:auto;display:block}
+.lg span{display:inline-block;margin-right:14px;font-size:.85rem}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+</style></head><body><main>
+<h1>Loan and Installment Comparison Engine</h1>
+<p class="s">Mathematical Analysis for Finance: annuities, amortization, geometric series and effective interest rates. Enter up to three financing offers and compare them.</p>
+
+<div class="grid" id="inputs"></div>
+
+<div class="card"><h2>Comparison results</h2><div class="sc"><table id="res"></table></div><p class="s" id="verdict" style="margin:10px 0 0"></p></div>
+
+<div class="card"><h2>Remaining balance over time</h2><div id="chart"></div><div class="lg" id="lg"></div></div>
+
+<div class="card"><h2>Installment schedule</h2>
+<select id="pick" style="max-width:240px;margin-bottom:10px"></select>
+<div class="box sc"><table id="sch"></table></div></div>
+
+<div class="card"><h2>Mathematics used</h2>
+<p class="s" style="margin-bottom:4px">Let P = loan amount, m = payments per year, r = annual rate / m, n = years × m.</p>
+<div class="f">Balance = Σ PMT·(1+r)^−k = PMT·(1 − (1+r)^−n) / r &nbsp;(geometric series)</div>
+<div class="f">PMT = P·r / (1 − (1+r)^−n)</div>
+<div class="f">Effective annual rate: EAR = (1 + r)^m − 1</div>
+<div class="f">Interest for period k = r × Balance(k−1); Principal paid = PMT − Interest</div>
+<div class="f">True cost (APR with fees): find i such that P − Fee = PMT·(1 − (1+i)^−n)/i &nbsp;(solved by bisection)</div>
+<p class="s" style="margin:6px 0 0">Why it matters: a lower stated rate can still cost more once fees are included, and the effective rate shows the real annual cost of compounding.</p></div>
+</main>
+<script>
+const COL=['var(--a)','var(--b)','var(--c)'];
+const D=[{n:'Offer A',P:1000000,r:12,y:5,m:12,f:1},{n:'Offer B',P:1000000,r:11,y:5,m:12,f:3},{n:'Offer C',P:1000000,r:13,y:5,m:12,f:0}];
+const $=id=>document.getElementById(id);
+const fmt=x=>x.toLocaleString(undefined,{maximumFractionDigits:0});
+const pc=x=>(x*100).toFixed(2)+'%';
+function pmt(P,r,n){return r===0?P/n:P*r/(1-Math.pow(1+r,-n))}
+function apr(net,pay,n){let lo=0,hi=1;for(let k=0;k<100;k++){const i=(lo+hi)/2;const pv=i===0?pay*n:pay*(1-Math.pow(1+i,-n))/i;if(pv>net)lo=i;else hi=i}return (lo+hi)/2}
+function calc(o){const r=o.r/100/o.m,n=Math.max(1,Math.round(o.y*o.m)),pay=pmt(o.P,r,n),fee=o.P*o.f/100,tot=pay*n;
+ const i=apr(o.P-fee,pay,n);
+ return{r,n,pay,fee,tot,int:tot-o.P,cost:tot+fee,ear:Math.pow(1+r,o.m)-1,tapr:i*o.m,tear:Math.pow(1+i,o.m)-1}}
+function build(){
+ $('inputs').innerHTML=D.map((o,k)=>`<div class="card" style="border-top:4px solid ${COL[k]}"><h3>${o.n}</h3>
+ <label>Loan amount</label><input type="number" min="0" data-k="${k}" data-f="P" value="${o.P}">
+ <div class="row"><div><label>Annual rate (%)</label><input type="number" step="0.01" min="0" data-k="${k}" data-f="r" value="${o.r}"></div>
+ <div><label>Term (years)</label><input type="number" step="0.5" min="0.5" data-k="${k}" data-f="y" value="${o.y}"></div></div>
+ <div class="row"><div><label>Payments per year</label><select data-k="${k}" data-f="m">${[12,4,2,1].map(v=>`<option ${v==o.m?'selected':''}>${v}</option>`).join('')}</select></div>
+ <div><label>Upfront fee (% of loan)</label><input type="number" step="0.1" min="0" data-k="${k}" data-f="f" value="${o.f}"></div></div></div>`).join('');
+ $('pick').innerHTML=D.map((o,k)=>`<option value="${k}">${o.n}</option>`).join('');
+ document.querySelectorAll('#inputs input,#inputs select').forEach(e=>e.addEventListener('input',()=>{D[+e.dataset.k][e.dataset.f]=Math.max(0,parseFloat(e.value)||0);if(e.dataset.f==='y'&&D[+e.dataset.k].y<0.5)D[+e.dataset.k].y=0.5;update()}));
+ $('pick').addEventListener('change',update)}
+function update(){
+ const R=D.map(calc);
+ const rows=[['Installment per period',R.map(x=>fmt(x.pay)),0],['Number of installments',R.map(x=>x.n)],['Nominal annual rate',D.map(o=>o.r.toFixed(2)+'%')],['Effective annual rate (EAR)',R.map(x=>pc(x.ear))],['Upfront fee',R.map(x=>fmt(x.fee))],['Total interest',R.map(x=>fmt(x.int)),1],['Total paid (installments + fee)',R.map(x=>fmt(x.cost)),2],['True cost: APR incl. fees',R.map(x=>pc(x.tapr))],['True cost: effective rate incl. fees',R.map(x=>pc(x.tear)),3]];
+ const vals={1:R.map(x=>x.int),2:R.map(x=>x.cost),3:R.map(x=>x.tear),0:R.map(x=>x.pay)};
+ let h='<tr><th></th>'+D.map(o=>`<th>${o.n}</th>`).join('')+'</tr>';
+ rows.forEach(([t,c,key])=>{const v=vals[key],mn=v?Math.min(...v):null;h+=`<tr><td>${t}</td>`+c.map((x,k)=>`<td class="${v&&v[k]===mn&&v.filter(z=>z===mn).length<D.length?'best':''}">${x}</td>`).join('')+'</tr>'});
+ $('res').innerHTML=h;
+ const cs=R.map(x=>x.tear),b=cs.indexOf(Math.min(...cs)),w=R.map(x=>x.cost),b2=w.indexOf(Math.min(...w));
+ $('verdict').innerHTML=`Lowest true yearly cost: <b>${D[b].n}</b> (${pc(cs[b])}). Lowest total amount paid: <b>${D[b2].n}</b> (${fmt(w[b2])}).`+(b!==b2?' Note that the two criteria differ, so term length and the fee structure matter.':'');
+ chart(R);schedule(R[+$('pick').value],D[+$('pick').value])}
+function chart(R){
+ const W=640,H=260,L=56,B=28,T=10,Rr=10,maxY=Math.max(...D.map(o=>o.y)),maxP=Math.max(...D.map(o=>o.P),1);
+ let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Balance chart">`;
+ for(let g=0;g<=4;g++){const y=T+(H-T-B)*g/4;s+=`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" stroke="var(--bd)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="11" fill="var(--mu)">${fmt(maxP*(1-g/4))}</text>`}
+ for(let g=0;g<=maxY;g+=Math.max(1,Math.ceil(maxY/8))){const x=L+(W-L-Rr)*g/maxY;s+=`<text x="${x}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--mu)">${g}y</text>`}
+ D.forEach((o,k)=>{const x=R[k],pts=[];let bal=o.P;pts.push([0,bal]);
+  for(let j=1;j<=x.n;j++){bal=bal*(1+x.r)-x.pay;pts.push([j/o.m,Math.max(0,bal)])}
+  s+=`<polyline fill="none" stroke="${COL[k]}" stroke-width="2.5" points="${pts.map(p=>(L+(W-L-Rr)*p[0]/maxY).toFixed(1)+','+(T+(H-T-B)*(1-p[1]/maxP)).toFixed(1)).join(' ')}"/>`});
+ $('chart').innerHTML=s+'</svg>';
+ $('lg').innerHTML=D.map((o,k)=>`<span><i style="background:${COL[k]}"></i>${o.n}</span>`).join('')}
+function schedule(x,o){
+ let bal=o.P,h='<tr><th>#</th><th>Installment</th><th>Interest</th><th>Principal</th><th>Balance</th></tr>';
+ for(let k=1;k<=x.n;k++){const i=bal*x.r,p=x.pay-i;bal=Math.max(0,bal-p);h+=`<tr><td>${k}</td><td>${fmt(x.pay)}</td><td>${fmt(i)}</td><td>${fmt(p)}</td><td>${fmt(bal)}</td></tr>`}
+ $('sch').innerHTML=h}
+build();update();
+</script></body></html>
