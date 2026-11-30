@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Loan and Installment Comparison Engine</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--tx:#172033;--mu:#64708a;--bd:#e1e6f0;--a:#2563eb;--b:#d97706;--c:#059669;--ok:#047857;--hd:#0f2552;box-sizing:border-box}
+@media (prefers-color-scheme:dark){:root{--bg:#0e121b;--card:#171c28;--tx:#edf0f7;--mu:#98a2b8;--bd:#2a3144;--a:#60a5fa;--b:#fbbf24;--c:#34d399;--ok:#34d399;--hd:#16224a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--hd);color:#fff;padding:26px 16px 22px}
+header div,main{max-width:1000px;margin:0 auto}
+header h1{margin:0 0 4px;font-size:1.55rem}header p{margin:0;opacity:.85;font-size:.92rem}
+main{padding:16px}
+h2{font-size:1.1rem;margin:0 0 10px}h3{margin:0 0 6px;font-size:1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+label{display:block;font-size:.78rem;color:var(--mu);margin-top:8px}
+input,select{width:100%;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sc{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem;white-space:nowrap}
+th,td{padding:7px 9px;text-align:right;border-bottom:1px solid var(--bd)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mu);font-weight:600}
+.best{color:var(--ok);font-weight:700}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.kpi div{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px}
+.kpi small{color:var(--mu);display:block;font-size:.75rem}.kpi b{font-size:1.15rem}
+.note{color:var(--mu);font-size:.85rem;margin:8px 0 0}
+.f{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin:6px 0;font-size:.82rem;overflow-x:auto;white-space:nowrap}
+.box{max-height:320px;overflow:auto}
+svg{width:100%;height:auto;display:block}
+.lg span{display:inline-block;margin-right:14px;font-size:.85rem}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+button{background:var(--a);color:#fff;border:0;border-radius:9px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.s{background:var(--card);color:var(--tx);border:1px solid var(--bd)}
+footer{text-align:center;color:var(--mu);font-size:.8rem;padding:10px 16px 30px}
+@media print{header{background:#fff;color:#000}.btns,#inputs{display:none}body{background:#fff}.card{box-shadow:none}}
+</style></head><body>
+<header><div><h1>Loan and Installment Comparison Engine</h1>
+<p>Mathematical Analysis for Finance: annuities, amortization, effective rates, NPV and sensitivity analysis</p></div></header>
+<main>
+<div class="btns"><button id="csv">Download CSV</button><button class="s" id="prt">Print / Save as PDF</button><button class="s" id="rst">Reset</button></div>
+<div class="grid" id="inputs"></div>
+<div class="card"><div class="row"><div><label>Discount rate for NPV (% per year)</label><input id="disc" type="number" step="0.1" min="0" value="8"></div>
+<div><label>Sensitivity / schedule: choose offer</label><select id="pick"></select></div></div></div>
+
+<div class="kpi" id="kpi"></div>
+<div class="card"><h2>Comparison results</h2><div class="sc"><table id="res"></table></div><p class="note" id="verdict"></p></div>
+
+<div class="grid"><div class="card"><h2>Remaining balance</h2><div id="c1"></div></div>
+<div class="card"><h2>Cumulative cost of borrowing (fee + interest)</h2><div id="c2"></div></div></div>
+<div class="card" style="padding:8px 14px"><div class="lg" id="lg"></div></div>
+
+<div class="card"><h2>Break-even analysis</h2><div id="be"></div></div>
+
+<div class="card"><h2>Sensitivity analysis (selected offer)</h2><div class="sc"><table id="sens"></table></div>
+<p class="note">Shows how a change in the interest rate changes the installment and total interest.</p></div>
+
+<div class="card"><h2>Installment schedule (selected offer)</h2><div class="box sc"><table id="sch"></table></div></div>
+
+<div class="card"><h2>Mathematics used</h2>
+<div class="f">PV of annuity: P = PMT·(1 − (1+r)^−n) / r &nbsp;(sum of a geometric series)</div>
+<div class="f">PMT = P·r / (1 − (1+r)^−n), &nbsp;r = annual rate / m, &nbsp;n = years × m</div>
+<div class="f">EAR = (1 + r)^m − 1</div>
+<div class="f">Interest(k) = r × Balance(k−1); Principal(k) = PMT − Interest(k)</div>
+<div class="f">True cost: solve P − Fee = PMT·(1 − (1+i)^−n)/i by bisection (APR)</div>
+<div class="f">NPV cost = Fee + Σ PMT_k/(1+d)^(k/m) − P &nbsp;(d = discount rate)</div>
+<div class="f">Flat-rate interest = P × rate × years (for comparison with reducing balance)</div>
+<p class="note">Assumptions: fixed rate, payments at period end, fee paid upfront from the loan amount. This tool is educational and not financial advice.</p></div>
+</main>
+<footer>Loan and Installment Comparison Engine · Mathematical Analysis for Finance project</footer>
+<script>
+const COL=['#2563eb','#d97706','#059669'];
+const DEF=()=>[{n:'Offer A',P:1000000,r:12,y:5,m:12,f:1,x:0},{n:'Offer B',P:1000000,r:11,y:5,m:12,f:3,x:0},{n:'Offer C',P:1000000,r:13,y:5,m:12,f:0,x:0}];
+let D=DEF();
+const $=id=>document.getElementById(id);
+const fmt=x=>Math.round(x).toLocaleString();
+const pc=x=>(x*100).toFixed(2)+'%';
+const pmt=(P,r,n)=>r===0?P/n:P*r/(1-Math.pow(1+r,-n));
+function apr(net,pay,n){let lo=0,hi=1;for(let k=0;k<100;k++){const i=(lo+hi)/2;const pv=i===0?pay*n:pay*(1-Math.pow(1+i,-n))/i;if(pv>net)lo=i;else hi=i}return(lo+hi)/2}
+function sim(P,r,pay,extra){let bal=P,k=0,int=0;const rows=[];while(bal>0.005&&k<5000){k++;const i=bal*r;const p=Math.min(pay+extra,bal+i);bal-=p-i;int+=i;rows.push([k,p,i,p-i,Math.max(0,bal)])}return{rows,int,k}}
+function calc(o){const r=o.r/100/o.m,n=Math.max(1,Math.round(o.y*o.m)),pay=pmt(o.P,r,n),fee=o.P*o.f/100,tot=pay*n,i=apr(o.P-fee,pay,n),d=($('disc').value||0)/100;
+ const base=sim(o.P,r,pay,0),ex=sim(o.P,r,pay,o.x);let pv=0;base.rows.forEach(w=>pv+=w[1]/Math.pow(1+d,w[0]/o.m));
+ return{r,n,pay,fee,tot,int:base.int,cost:base.int+o.P+fee,ear:Math.pow(1+r,o.m)-1,tapr:i*o.m,tear:Math.pow(1+i,o.m)-1,npv:fee+pv-o.P,flat:o.P*o.r/100*o.y,base,ex,saveI:base.int-ex.int,saveM:base.k-ex.k}}
+function build(){
+ $('inputs').innerHTML=D.map((o,k)=>`<div class="card" style="border-top:4px solid ${COL[k]}"><h3>${o.n}</h3>
+ <label>Loan amount</label><input type="number" min="0" data-k="${k}" data-f="P" value="${o.P}">
+ <div class="row"><div><label>Annual rate (%)</label><input type="number" step="0.01" min="0" data-k="${k}" data-f="r" value="${o.r}"></div>
+ <div><label>Term (years)</label><input type="number" step="0.5" min="0.5" data-k="${k}" data-f="y" value="${o.y}"></div></div>
+ <div class="row"><div><label>Payments per year</label><select data-k="${k}" data-f="m">${[12,4,2,1].map(v=>`<option ${v==o.m?'selected':''}>${v}</option>`).join('')}</select></div>
+ <div><label>Upfront fee (% of loan)</label><input type="number" step="0.1" min="0" data-k="${k}" data-f="f" value="${o.f}"></div></div>
+ <label>Extra payment per installment (optional)</label><input type="number" min="0" data-k="${k}" data-f="x" value="${o.x}"></div>`).join('');
+ $('pick').innerHTML=D.map((o,k)=>`<option value="${k}">${o.n}</option>`).join('');
+ document.querySelectorAll('#inputs input,#inputs select').forEach(e=>e.addEventListener('input',()=>{const o=D[+e.dataset.k];o[e.dataset.f]=Math.max(0,parseFloat(e.value)||0);if(o.y<0.5)o.y=0.5;update()}))}
+let R,rowsCSV=[];
+function update(){
+ R=D.map(calc);
+ const spec=[['Installment per period',R.map(x=>x.pay),fmt,1],['Number of installments',R.map(x=>x.n),x=>x],['Nominal annual rate',D.map(o=>o.r/100),pc],['Effective annual rate (EAR)',R.map(x=>x.ear),pc,1],['Upfront fee',R.map(x=>x.fee),fmt,1],['Total interest',R.map(x=>x.int),fmt,1],['Total paid incl. fee',R.map(x=>x.cost),fmt,1],['True cost: APR incl. fees',R.map(x=>x.tapr),pc,1],['True cost: effective rate',R.map(x=>x.tear),pc,1],['NPV cost at discount rate',R.map(x=>x.npv),fmt,1],['Flat-rate interest (same rate)',R.map(x=>x.flat),fmt],['Interest saved by extra payments',R.map(x=>x.saveI),fmt],['Installments saved by extra payments',R.map(x=>x.saveM),x=>x]];
+ rowsCSV=[['Metric',...D.map(o=>o.n)]];
+ let h='<tr><th></th>'+D.map(o=>`<th>${o.n}</th>`).join('')+'</tr>';
+ spec.forEach(([t,v,f,best])=>{const mn=Math.min(...v),uniq=v.filter(z=>z===mn).length<v.length;rowsCSV.push([t,...v.map(z=>f(z))]);h+=`<tr><td>${t}</td>`+v.map(z=>`<td class="${best&&z===mn&&uniq?'best':''}">${f(z)}</td>`).join('')+'</tr>'});
+ $('res').innerHTML=h;
+ const t=R.map(x=>x.tear),w=R.map(x=>x.cost),np=R.map(x=>x.npv),b=t.indexOf(Math.min(...t)),b2=w.indexOf(Math.min(...w)),b3=np.indexOf(Math.min(...np));
+ $('kpi').innerHTML=`<div><small>Lowest true yearly cost</small><b>${D[b].n} · ${pc(t[b])}</b></div><div><small>Lowest total paid</small><b>${D[b2].n} · ${fmt(w[b2])}</b></div><div><small>Lowest NPV cost</small><b>${D[b3].n} · ${fmt(np[b3])}</b></div>`;
+ $('verdict').innerHTML=b===b2&&b===b3?`<b>${D[b].n}</b> is cheapest on every criterion.`:`The criteria disagree: true yearly cost favours <b>${D[b].n}</b>, total paid favours <b>${D[b2].n}</b> and NPV favours <b>${D[b3].n}</b>. Term length, fees and timing of payments cause this.`;
+ charts();breakeven();const k=+$('pick').value;sens(k);sched(k)}
+function lineChart(el,S,fy){
+ const W=480,H=240,L=58,B=26,T=8,Rr=8,mx=Math.max(...D.map(o=>o.y),0.5);let my=Math.max(...S.flat().map(p=>p[1]),1);
+ let s=`<svg viewBox="0 0 ${W} ${H}">`;
+ for(let g=0;g<=4;g++){const y=T+(H-T-B)*g/4;s+=`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" stroke="var(--bd)"/><text x="${L-5}" y="${y+4}" text-anchor="end" font-size="10" fill="var(--mu)">${fmt(my*(1-g/4))}</text>`}
+ const st=Math.max(1,Math.ceil(mx/6));for(let g=0;g<=mx;g+=st){s+=`<text x="${L+(W-L-Rr)*g/mx}" y="${H-7}" text-anchor="middle" font-size="10" fill="var(--mu)">${g}y</text>`}
+ S.forEach((pts,k)=>{s+=`<polyline fill="none" stroke="${COL[k]}" stroke-width="2.4" points="${pts.map(p=>(L+(W-L-Rr)*p[0]/mx).toFixed(1)+','+(T+(H-T-B)*(1-p[1]/my)).toFixed(1)).join(' ')}"/>`});
+ $(el).innerHTML=s+'</svg>'}
+function charts(){
+ lineChart('c1',R.map((x,k)=>[[0,D[k].P],...x.base.rows.map(w=>[w[0]/D[k].m,w[4]])]));
+ lineChart('c2',R.map((x,k)=>{let c=x.fee;return[[0,c],...x.base.rows.map(w=>{c+=w[2];return[w[0]/D[k].m,c]})]}));
+ $('lg').innerHTML=D.map((o,k)=>`<span><i style="background:${COL[k]}"></i>${o.n}</span>`).join('')}
+function cum(k){let c=R[k].fee;return R[k].base.rows.map(w=>(c+=w[2]))}
+function breakeven(){
+ let out='';
+ [[0,1],[0,2],[1,2]].forEach(([i,j])=>{const a=cum(i),b=cum(j),n=Math.min(a.length,b.length);let hit=-1;
+  for(let t=1;t<n;t++){if((a[t]-b[t])*(a[t-1]-b[t-1])<0){hit=t+1;break}}
+  const m=D[i].m,yrs=hit>0?(hit/m).toFixed(1):'';
+  out+=`<p class="note" style="margin:4px 0"><b>${D[i].n} vs ${D[j].n}:</b> `+(hit>0?`borrowing costs cross after about ${hit} installments (${yrs} years). If you repay earlier than this, the option with the lower fee is cheaper; after it, the option with the lower rate wins.`:`no crossover within the shorter term, so one option stays cheaper throughout.`)+'</p>'});
+ $('be').innerHTML=out}
+function sens(k){
+ const o=D[k];let h='<tr><th>Rate change</th><th>Annual rate</th><th>Installment</th><th>Total interest</th><th>EAR</th></tr>';
+ [-2,-1,0,1,2].forEach(d=>{const rate=Math.max(0,o.r+d),r=rate/100/o.m,n=Math.max(1,Math.round(o.y*o.m)),p=pmt(o.P,r,n);
+  h+=`<tr style="${d===0?'font-weight:700':''}"><td>${d>0?'+':''}${d}%</td><td>${rate.toFixed(2)}%</td><td>${fmt(p)}</td><td>${fmt(p*n-o.P)}</td><td>${pc(Math.pow(1+r,o.m)-1)}</td></tr>`});
+ $('sens').innerHTML=h}
+function sched(k){
+ let h='<tr><th>#</th><th>Installment</th><th>Interest</th><th>Principal</th><th>Balance</th></tr>';
+ R[k].ex.rows.forEach(w=>{h+=`<tr><td>${w[0]}</td><td>${fmt(w[1])}</td><td>${fmt(w[2])}</td><td>${fmt(w[3])}</td><td>${fmt(w[4])}</td></tr>`});
+ $('sch').innerHTML=h}
+$('pick').addEventListener('change',()=>{const k=+$('pick').value;sens(k);sched(k)});
+$('disc').addEventListener('input',update);
+$('prt').onclick=()=>window.print();
+$('rst').onclick=()=>{D=DEF();$('disc').value=8;build();update()};
+$('csv').onclick=()=>{try{const k=+$('pick').value;const lines=rowsCSV.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(','));
+ lines.push('','Schedule '+D[k].n,'Installment no,Payment,Interest,Principal,Balance',...R[k].ex.rows.map(w=>w.map(z=>Math.round(z*100)/100).join(',')));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/csv'}));a.download='loan-comparison.csv';a.click()}catch(e){alert('Download not supported here.')}};
+build();update();
+</script></body></html>
